@@ -50,8 +50,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
         details = r.errors ?? undefined;
       }
     } else if (exception instanceof Error) {
-      message = exception.message;
+      // Never leak internals (Prisma queries, connection strings) to clients.
       this.logger.error(exception.stack);
+      const name = exception.constructor?.name ?? '';
+      if (
+        name === 'PrismaClientInitializationError' ||
+        name === 'PrismaClientRustPanicError' ||
+        /Can't reach database|Error in connector|Error querying the database/i.test(
+          exception.message,
+        )
+      ) {
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        message = 'Service is temporarily unavailable. Please try again in a few minutes.';
+      }
     }
 
     response.status(status).json({
